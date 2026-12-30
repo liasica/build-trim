@@ -17,6 +17,7 @@ app: .build/assets/Assets.car
 	cp .build/assets/Assets.car .build/assets/AppIcon.icns "$(PACKAGE)/Contents/Resources/"
 	xcrun vtool -set-build-version macos 15.0 "$$(xcrun --show-sdk-version)" -replace \
 		-output "$(PACKAGE)/Contents/MacOS/BuildTrim" "$$(swift build -c release $(ARCHS) --show-bin-path)/BuildTrim"
+	strip -S "$(PACKAGE)/Contents/MacOS/BuildTrim"
 	codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" "$(PACKAGE)"
 	codesign --verify --strict "$(PACKAGE)"
 
