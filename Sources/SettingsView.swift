@@ -3,7 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
-            Tab("通用", systemImage: "gearshape") { GeneralSettings().frame(height: 240) }
+            Tab("通用", systemImage: "gearshape") { GeneralSettings().frame(height: 330) }
             Tab("语言", systemImage: "chevron.left.forwardslash.chevron.right") { LanguageSettings().frame(height: 500) }
             Tab("目录", systemImage: "folder") { FolderSettings().frame(height: 440) }
         }
@@ -32,6 +32,18 @@ private struct GeneralSettings: View {
                 }
                 Toggle(isOn: $model.options.menuBar) {
                     Text("在菜单栏显示图标")
+                }
+            }
+            Section {
+                Toggle(isOn: Binding { model.options.updates ?? true } set: { value in
+                    model.options.updates = value
+                    if value { Task { await Updater.shared.refresh() } }
+                }) {
+                    Text("自动更新")
+                    Text("每天检查一次。下载新版本后，在应用不在前台且没有清理任务时安装，并重新打开。")
+                }
+                LabeledContent("版本 \(Updater.shared.version)") {
+                    if let version = Updater.shared.pending { UpdateButton(title: "更新到 \(version)…") } else { UpdateButton() }
                 }
             }
         }

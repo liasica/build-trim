@@ -9,6 +9,8 @@ struct Options: Codable, Equatable {
     var rust = RustRule()
     var go = GoRule()
     var idleDays: [String: Int] = [:]
+    /// 自动更新，未设置时为开启
+    var updates: Bool?
 
     func idle(_ language: Language) -> Int { idleDays[language.rawValue] ?? 30 }
     func isExcluded(_ path: String) -> Bool { excluded.contains { Files.contains($0, path) } }

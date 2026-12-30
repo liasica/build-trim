@@ -24,6 +24,7 @@ struct BuildTrimApp: App {
         .defaultSize(width: 1120, height: 760)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) { UpdateButton() }
             CommandMenu("清理") {
                 Button("立即清理…") { model.preview() }
                     .keyboardShortcut("k").disabled(!model.canClean)
@@ -43,6 +44,14 @@ struct BuildTrimApp: App {
         Settings {
             SettingsView().environment(model).background(WindowReader { delegate.align($0) })
         }
+
+        Window("软件更新", id: "update") {
+            UpdateView().background(WindowReader { delegate.align($0) })
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+        .commandsRemoved()
 
         MenuBarExtra(isInserted: $model.options.menuBar) {
             MenuContent().environment(model)
@@ -69,6 +78,7 @@ struct MenuContent: View {
         .disabled(!model.canClean)
         Toggle("自动清理", isOn: $model.options.automatic)
         Divider()
+        if let version = Updater.shared.pending { UpdateButton(title: "更新到 \(version)…") }
         SettingsLink { Text("设置…") }
         Button("退出 Build Trim") { NSApp.terminate(nil) }
     }
@@ -91,6 +101,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Model.shared.start()
+        Updater.shared.start()
     }
 
     /// 首次打开时放在第三个显示器，之后沿用上次的位置；登录时启动不显示窗口
@@ -116,7 +127,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        Model.shared.stop { sender.reply(toApplicationShouldTerminate: true) }
+        Model.shared.stop {
+            Updater.shared.finish()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
         return .terminateLater
     }
 }

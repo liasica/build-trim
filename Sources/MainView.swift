@@ -40,6 +40,7 @@ struct MainView: View {
 
 private struct Sidebar: View {
     @Environment(Model.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var model = model
@@ -60,6 +61,19 @@ private struct Sidebar: View {
                         .tag(Page.language(share.language))
                     }
                 }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let version = Updater.shared.pending {
+                Button { openWindow(id: "update") } label: {
+                    Label("更新到 \(version)", systemImage: "arrow.down.circle.fill")
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .contentShape(.capsule)
+                        .floating(in: .capsule)
+                }
+                .buttonStyle(.plain)
+                .padding(12)
             }
         }
     }
