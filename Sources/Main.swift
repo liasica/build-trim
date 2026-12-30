@@ -1,0 +1,155 @@
+import SwiftUI
+
+@main
+enum Main {
+    static func main() {
+        let arguments = CommandLine.arguments
+        if arguments.contains("--dry-run") || arguments.contains("--clean") {
+            let store = Store()
+            Engine(store: store, options: store.loadOptions()).runOnce(dryRun: arguments.contains("--dry-run"))
+        } else {
+            BuildTrimApp.main()
+        }
+    }
+}
+
+struct BuildTrimApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: Delegate
+    @State private var model = Model.shared
+
+    var body: some Scene {
+        Window("Build Trim", id: "main") {
+            MainView().environment(model).background(WindowReader { delegate.prepare($0) })
+        }
+        .defaultSize(width: 1040, height: 700)
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+            CommandMenu("清理") {
+                Button("立即清理…") { model.preview() }
+                    .keyboardShortcut("k").disabled(!model.canClean)
+                Button("重新扫描") { model.rescan() }
+                    .keyboardShortcut("r").disabled(!model.canClean)
+                Divider()
+                Toggle("自动清理", isOn: $model.options.automatic)
+            }
+        }
+
+        Settings {
+            SettingsView().environment(model).background(WindowReader { delegate.align($0) })
+        }
+
+        MenuBarExtra(isInserted: $model.options.menuBar) {
+            MenuContent().environment(model)
+        } label: {
+            Image(nsImage: Emblem.menuBar).accessibilityLabel("Build Trim")
+        }
+    }
+}
+
+struct MenuContent: View {
+    @Environment(Model.self) private var model
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        @Bindable var model = model
+        Text(model.status)
+        Text("占用 \(model.total.size)，可清理 \(model.reclaimable.size)")
+        Divider()
+        Button("打开主窗口") { show() }
+        Button("立即清理…") {
+            show()
+            model.preview()
+        }
+        .disabled(!model.canClean)
+        Toggle("自动清理", isOn: $model.options.automatic)
+        Divider()
+        SettingsLink { Text("设置…") }
+        Button("退出 Build Trim") { NSApp.terminate(nil) }
+    }
+
+    private func show() {
+        openWindow(id: "main")
+        NSApp.activate()
+    }
+}
+
+@MainActor
+final class Delegate: NSObject, NSApplicationDelegate {
+    private var isLogin = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        isLogin = event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Model.shared.start()
+    }
+
+    /// 首次打开时放在第三个显示器，之后沿用上次的位置；登录时启动不显示窗口
+    func prepare(_ window: NSWindow) {
+        if isLogin {
+            isLogin = false
+            window.close()
+        }
+        guard !UserDefaults.standard.bool(forKey: "isPlaced") else { return }
+        UserDefaults.standard.set(true, forKey: "isPlaced")
+        guard NSScreen.screens.count >= 3 else { return }
+        let area = NSScreen.screens[2].visibleFrame
+        window.setFrameOrigin(NSPoint(x: area.midX - window.frame.width / 2, y: area.midY - window.frame.height / 2))
+    }
+
+    /// 设置窗口与主窗口显示在同一显示器
+    func align(_ window: NSWindow) {
+        guard let main = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") ?? false }), main.isVisible,
+              let screen = main.screen, screen != window.screen else { return }
+        window.setFrameOrigin(NSPoint(x: main.frame.midX - window.frame.width / 2, y: main.frame.midY - window.frame.height / 2))
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Model.shared.stop { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
+}
+
+/// 在内容加入窗口后取得窗口
+struct WindowReader: NSViewRepresentable {
+    final class Reader: NSView {
+        var found: ((NSWindow) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            guard let window, let found else { return }
+            self.found = nil
+            DispatchQueue.main.async { found(window) }
+        }
+    }
+
+    let found: (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> Reader {
+        let view = Reader()
+        view.found = found
+        return view
+    }
+
+    func updateNSView(_ view: Reader, context: Context) {}
+}
+
+enum Emblem {
+    /// 三条横线，右端截短
+    static let menuBar: NSImage = {
+        let image = NSImage(size: NSSize(width: 18, height: 16), flipped: true) { _ in
+            for (index, width) in [15.0, 10.0, 6.0].enumerated() {
+                let y = 2.5 + Double(index) * 4.25
+                NSColor.black.setFill()
+                NSBezierPath(roundedRect: NSRect(x: 1.5, y: y, width: width, height: 2.5), xRadius: 1.25, yRadius: 1.25).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
+}

@@ -1,0 +1,16 @@
+.build/
+.swiftpm/
+DerivedData/
+*.app/
+*.dSYM/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+.vscode/
+.idea/
+.env
+.env.*
+*.p12
+*.log
+*.local
+*.bak
