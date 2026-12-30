@@ -30,6 +30,11 @@ struct CleanView: View {
                 .padding(.horizontal, 28)
                 .padding(.top, 26)
                 .padding(.bottom, 14)
+                Toggle("全选", sources: proposals.map(isSelected), isOn: \.self)
+                    .keyboardShortcut("a")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 29)
+                    .padding(.bottom, 4)
                 List {
                     ForEach(groups, id: \.language) { group in
                         DisclosureGroup(isExpanded: isExpanded(group.language)) {

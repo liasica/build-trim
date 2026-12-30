@@ -52,7 +52,7 @@ struct ProjectsView: View {
         }
         .overlay(alignment: .bottom) {
             if !chosen.isEmpty {
-                bar(chosen).padding(.bottom, 20).transition(isStill ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                bar(chosen, of: items).padding(.bottom, 20).transition(isStill ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.spring(response: 0.36, dampingFraction: 0.8), value: chosen.isEmpty)
@@ -67,7 +67,7 @@ struct ProjectsView: View {
     }
 
     /// 选中目录后浮出的操作条
-    private func bar(_ chosen: [Artifact]) -> some View {
+    private func bar(_ chosen: [Artifact], of items: [Artifact]) -> some View {
         HStack(spacing: 4) {
             Text("已选 \(chosen.count) 个，\(sum(chosen))")
                 .monospacedDigit()
@@ -75,6 +75,11 @@ struct ProjectsView: View {
                 .animation(.smooth, value: chosen.count)
                 .padding(.leading, 20)
                 .padding(.trailing, 12)
+            if chosen.count < items.count {
+                BarButton(title: "全选", symbol: "checkmark.circle") { selection = Set(items.map(\.id)) }
+            } else {
+                BarButton(title: "取消选择", symbol: "circle") { selection = [] }
+            }
             BarButton(title: "在访达中显示", symbol: "folder") { model.reveal(chosen.map(\.path)) }
             BarButton(title: "删除…", symbol: "trash") { deleting = chosen }.disabled(!model.canClean)
         }
