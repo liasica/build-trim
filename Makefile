@@ -35,9 +35,8 @@ install: app
 run: install
 	open "$(DEST)/$(APP)"
 
-# 打包供应用内更新下载的文件，须用固定的证书签名
+# 打包供下载和应用内更新的文件
 archive:
-	@test "$(SIGN_IDENTITY)" != "-" || { echo '请用 SIGN_IDENTITY 指定签名证书'; exit 1; }
 	$(MAKE) app ARCHS='--arch arm64 --arch x86_64'
 	ditto -c -k --keepParent "$(PACKAGE)" "$(ARCHIVE)"
 

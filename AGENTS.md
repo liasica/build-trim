@@ -31,9 +31,9 @@
 
 ## 更新
 
-- 更新来自 GitHub Releases 的最新版本，安装前必须通过 `Updater.verify`：标识和版本号相符，并满足当前应用的签名要求。
+- 更新来自 GitHub Releases 的最新版本，安装前必须核对 GitHub 提供的 SHA-256，并通过 `Updater.verify`：标识、版本号和系统要求相符，文件完整。
 - 替换只在应用退出前由 `Updater.finish()` 执行。自动安装须等应用不在前台且没有任务。
-- 用 `--feed <地址>` 指定更新来源进行测试，支持 `file://`。测试副本使用不同的 `CFBundleIdentifier`，并用 `codesign -r` 指定签名要求。
+- 用 `--feed <地址>` 指定更新来源进行测试，支持 `file://`。测试副本使用不同的 `CFBundleIdentifier`。
 - `Options` 新增的字段须为可选类型，否则无法读取已有的设置文件。
 
 ## 开发

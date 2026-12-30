@@ -1,3 +1,4 @@
+import CryptoKit
 import Observation
 import Security
 import SwiftUI
@@ -8,9 +9,11 @@ struct Release: Decodable, Equatable {
         let name: String
         let size: Int64
         let link: URL
+        /// GitHub 在上传时计算的校验值，格式为 `sha256:<十六进制>`
+        let digest: String?
 
         enum CodingKeys: String, CodingKey {
-            case name, size
+            case name, size, digest
             case link = "browser_download_url"
         }
     }
@@ -85,7 +88,7 @@ final class Updater {
 
     /// 自动检查、下载并安装
     func refresh() async {
-        guard isAutomatic, Self.requirement != nil else { return }
+        guard isAutomatic else { return }
         if case .ready = phase { return installWhenIdle() }
         guard await check(), case .available(let release) = phase else { return }
         await download(release)
@@ -123,10 +126,6 @@ final class Updater {
 
     private func download(_ release: Release) async {
         guard let package = release.package else { return }
-        guard Self.requirement != nil else {
-            phase = .failed("当前应用由源码编译，没有签名证书，无法校验新版本。请安装 GitHub 上发布的版本。")
-            return
-        }
         phase = .downloading(release, 0)
         do {
             let app = try await Self.fetch(package, version: release.version) { value in
@@ -191,17 +190,6 @@ final class Updater {
 
     // MARK: 下载与校验
 
-    /// 当前应用的签名要求。临时签名只对应当前这一份文件，不能用来校验新版本，此时为空
-    nonisolated private static let requirement: SecRequirement? = {
-        var code: SecCode?, file: SecStaticCode?, requirement: SecRequirement?, text: CFString?
-        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
-              SecCodeCopyStaticCode(code, [], &file) == errSecSuccess, let file,
-              SecCodeCopyDesignatedRequirement(file, [], &requirement) == errSecSuccess, let requirement,
-              SecRequirementCopyString(requirement, [], &text) == errSecSuccess, let text = text as String?, !text.contains("cdhash")
-        else { return nil }
-        return requirement
-    }()
-
     /// 还没有发布过版本时为空
     nonisolated private static func latest() async throws -> Release? {
         let arguments = CommandLine.arguments
@@ -235,6 +223,8 @@ final class Updater {
             observation = task.progress.observe(\.fractionCompleted) { value, _ in progress(value.fractionCompleted) }
             task.resume()
         }
+        let hash = SHA256.hash(data: try Data(contentsOf: archive)).map { String(format: "%02x", $0) }.joined()
+        guard package.digest == "sha256:" + hash else { throw UpdateError("下载的文件与 GitHub 上的校验值不一致，没有安装。请重试。") }
         let ditto = Process()
         ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         ditto.arguments = ["-x", "-k", archive.path, folder.path]
@@ -246,7 +236,7 @@ final class Updater {
         return app
     }
 
-    /// 新版本须满足当前应用的签名要求，即由同一证书签名
+    /// 确认标识、版本号和系统要求相符，并且文件完整
     nonisolated private static func verify(_ app: URL, version: String) throws {
         guard let info = NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist")),
               info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier,
@@ -258,9 +248,9 @@ final class Updater {
 
         var code: SecStaticCode?
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate)
-        guard let requirement, SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
-              SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
-        else { throw UpdateError("Build Trim \(version) 的签名与当前应用不一致，没有安装。") }
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
+              SecStaticCodeCheckValidity(code, flags, nil) == errSecSuccess
+        else { throw UpdateError("Build Trim \(version) 的文件不完整，没有安装。请重试。") }
     }
 }
 
