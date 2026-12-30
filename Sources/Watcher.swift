@@ -45,7 +45,7 @@ final class Watcher {
         var context = FSEventStreamContext()
         context.info = Unmanaged.passUnretained(self).toOpaque()
         guard let stream = FSEventStreamCreate(
-            nil, callback, &context, roots as CFArray, since ?? FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 2,
+            nil, callback, &context, roots as CFArray, since ?? FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 5,
             UInt32(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagIgnoreSelf | kFSEventStreamCreateFlagWatchRoot)
         ) else { return false }
         FSEventStreamSetDispatchQueue(stream, queue)

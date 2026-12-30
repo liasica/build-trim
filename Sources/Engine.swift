@@ -243,6 +243,8 @@ final class Engine {
         guard phase == .watching else { return }
         let now = Date()
         event = max(event, batch.last)
+        let count = artifacts.count
+        var isChanged = !batch.lost.isEmpty
         for path in batch.lost {
             if case .artifact(let path) = locate(path) { mark(path) }
             else { discover(path, since: nil) }
@@ -256,13 +258,14 @@ final class Engine {
             case .artifact(let path):
                 mark(path)
                 touch([path], now)
+                isChanged = true
             case .project:
                 // 项目内任一文件变动都算作该项目的活动
                 var ancestor = folder
                 var isNoted = false
                 while ancestor.count > 1 {
                     if let paths = projects[ancestor] {
-                        touch(paths, now, noted: !isNoted)
+                        if touch(paths, now, noted: !isNoted) { isChanged = true }
                         isNoted = true
                     }
                     ancestor = Files.parent(ancestor)
@@ -276,10 +279,13 @@ final class Engine {
         for path in artifacts.keys where !Files.isFolder(path) {
             var ancestor = path
             while ancestor.count > 1, !changed.contains(ancestor) { ancestor = Files.parent(ancestor) }
-            if ancestor.count > 1 { forget(path) }
+            if ancestor.count > 1 {
+                forget(path)
+                isChanged = true
+            }
         }
         if batch.isCurrent { replaying = nil }
-        finish()
+        if isChanged || artifacts.count != count { finish() }
     }
 
     private func locate(_ folder: String) -> Place {
@@ -337,12 +343,17 @@ final class Engine {
         pending[path] = Pending(first: pending[path]?.first ?? now, last: now)
     }
 
-    private func touch(_ paths: [String], _ date: Date, noted: Bool = true) {
+    /// 更新活动时间，一分钟内的重复活动返回 `false`
+    @discardableResult
+    private func touch(_ paths: [String], _ date: Date, noted: Bool = true) -> Bool {
+        let paths = paths.filter { path in artifacts[path].map { date.timeIntervalSince($0.active) >= 60 } ?? false }
         for path in paths { artifacts[path]?.active = date }
-        guard noted, let path = paths.first, let item = artifacts[path] else { return }
+        guard let path = paths.first else { return false }
+        guard noted, let item = artifacts[path] else { return true }
         changes.removeAll { $0.project == item.title }
         changes.insert(Change(project: item.title, date: date), at: 0)
         changes = Array(changes.prefix(8))
+        return true
     }
 
     // MARK: 调度
