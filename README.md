@@ -58,3 +58,7 @@ make install
 ## 数据
 
 设置、清单和日志保存在 `~/Library/Application Support/Build Trim`。用 `--data <目录>` 可指定其他位置。
+
+## 许可证
+
+[MIT](LICENSE)
