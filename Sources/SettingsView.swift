@@ -3,11 +3,11 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
-            Tab("通用", systemImage: "gearshape") { GeneralSettings() }
-            Tab("语言", systemImage: "chevron.left.forwardslash.chevron.right") { LanguageSettings() }
-            Tab("目录", systemImage: "folder") { FolderSettings() }
+            Tab("通用", systemImage: "gearshape") { GeneralSettings().frame(height: 240) }
+            Tab("语言", systemImage: "chevron.left.forwardslash.chevron.right") { LanguageSettings().frame(height: 500) }
+            Tab("目录", systemImage: "folder") { FolderSettings().frame(height: 440) }
         }
-        .frame(width: 580, height: 520)
+        .frame(width: 680)
     }
 }
 
@@ -40,37 +40,28 @@ private struct GeneralSettings: View {
 
 private struct LanguageSettings: View {
     @Environment(Model.self) private var model
+    @State private var selection: Language? = .rust
     @State private var enabling: Language?
 
     var body: some View {
         @Bindable var model = model
-        Form {
-            ForEach(languages) { language in
-                Section {
-                    Toggle(isOn: isEnabled(language)) {
-                        Text(language.name)
-                        Text(LocalizedStringKey(language.scope))
-                        if let share = model.shares.first(where: { $0.language == language }) {
-                            Text("占用 \(share.size.size)，可清理 \(share.reclaimable.size)")
-                        }
-                    }
-                    switch language {
-                    case .rust:
-                        SizeRow(title: "单个 `target` 的中间产物上限", value: $model.options.rust.limit, range: 1...500)
-                        SizeRow(title: "超过上限后清理到", value: $model.options.rust.target, range: 0...model.options.rust.limit)
-                        TimeRow(title: "按上限清理时，保留最近编译过的内容", value: $model.options.rust.keepHours, range: 1...168, unit: "小时")
-                        TimeRow(title: "超过此时间未编译，删除全部中间产物", value: $model.options.rust.idleDays, range: 1...365, unit: "天")
-                    case .go:
-                        SizeRow(title: "编译缓存上限", value: $model.options.go.limit, range: 1...500)
-                        SizeRow(title: "超过上限后清理到", value: $model.options.go.target, range: 0...model.options.go.limit)
-                        TimeRow(title: "按上限清理时，保留最近用过的条目", value: $model.options.go.keepHours, range: 1...168, unit: "小时")
-                    default:
-                        TimeRow(title: "项目超过此时间没有变动，删除上述目录", value: idle(language), range: 1...365, unit: "天")
+        HStack(spacing: 0) {
+            List(languages, id: \.self, selection: $selection) { language in
+                HStack(spacing: 10) {
+                    Emblem(language: language, size: 24)
+                    Text(language.name)
+                    Spacer(minLength: 0)
+                    if model.options.enabled.contains(language) {
+                        Image(systemName: "checkmark").foregroundStyle(.secondary).accessibilityLabel("已启用自动清理")
                     }
                 }
+                .padding(.vertical, 2)
             }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .frame(width: 210)
+            if let language = selection { rules(language) }
         }
-        .formStyle(.grouped)
         .onChange(of: model.options.rust.limit) { _, limit in model.options.rust.target = min(model.options.rust.target, limit) }
         .onChange(of: model.options.go.limit) { _, limit in model.options.go.target = min(model.options.go.target, limit) }
         .confirmationDialog(title, isPresented: Binding { enabling != nil } set: { if !$0 { enabling = nil } }) {
@@ -80,6 +71,38 @@ private struct LanguageSettings: View {
         } message: {
             Text("这些目录已达到清理条件，\(model.options.automatic ? "1 分钟后" : "开启自动清理后")开始删除，不移到废纸篓。")
         }
+    }
+
+    private func rules(_ language: Language) -> some View {
+        @Bindable var model = model
+        return Form {
+            Section {
+                Toggle(isOn: isEnabled(language)) {
+                    Text("自动清理 \(language.name)")
+                    if let share = model.shares.first(where: { $0.language == language }) {
+                        Text("占用 \(share.size.size)，\(share.reclaimable > 0 ? "可清理 \(share.reclaimable.size)" : "无可清理")")
+                    }
+                }
+            }
+            Section("清理内容") { Text(LocalizedStringKey(language.scope)).foregroundStyle(.secondary) }
+            Section("清理条件") {
+                switch language {
+                case .rust:
+                    NumberRow(title: "单个 `target` 的上限", value: $model.options.rust.limit, range: 1...500, unit: "GB")
+                    NumberRow(title: "超过上限后清理到", value: $model.options.rust.target, range: 0...model.options.rust.limit, unit: "GB")
+                    NumberRow(title: "保留最近编译过的内容", value: $model.options.rust.keepHours, range: 1...168, unit: "小时")
+                    NumberRow(title: "未编译超过此时间后全部删除", value: $model.options.rust.idleDays, range: 1...365, unit: "天")
+                case .go:
+                    NumberRow(title: "编译缓存上限", value: $model.options.go.limit, range: 1...500, unit: "GB")
+                    NumberRow(title: "超过上限后清理到", value: $model.options.go.target, range: 0...model.options.go.limit, unit: "GB")
+                    NumberRow(title: "保留最近用过的条目", value: $model.options.go.keepHours, range: 1...168, unit: "小时")
+                default:
+                    NumberRow(title: "项目没有变动超过", value: idle(language), range: 1...365, unit: "天")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
     /// 本机有构建产物的语言排在前面
@@ -107,32 +130,21 @@ private struct LanguageSettings: View {
     }
 }
 
-private struct SizeRow: View {
-    let title: LocalizedStringKey
-    @Binding var value: Double
-    let range: ClosedRange<Double>
-
-    var body: some View {
-        LabeledContent(title) {
-            HStack(spacing: 6) {
-                Text("\(value.formatted()) GB").monospacedDigit()
-                Stepper(title, value: $value, in: range).labelsHidden()
-            }
-        }
-    }
-}
-
-private struct TimeRow: View {
+/// 可直接输入或逐级调整的数值，超出范围时取边界值
+private struct NumberRow: View {
     let title: LocalizedStringKey
     @Binding var value: Double
     let range: ClosedRange<Double>
     let unit: String
 
     var body: some View {
+        let number = Binding { value } set: { value = min(max($0.rounded(), range.lowerBound), range.upperBound) }
         LabeledContent(title) {
             HStack(spacing: 6) {
-                Text("\(value.formatted()) \(unit)").monospacedDigit()
-                Stepper(title, value: $value, in: range).labelsHidden()
+                TextField(title, value: number, format: .number)
+                    .labelsHidden().multilineTextAlignment(.trailing).monospacedDigit().frame(width: 48)
+                Stepper(title, value: number, in: range).labelsHidden()
+                Text(unit).foregroundStyle(.secondary).frame(width: 28, alignment: .leading)
             }
         }
     }
@@ -172,7 +184,10 @@ private struct FolderSettings: View {
 
     private func row(_ path: String, isMissing: Bool, remove: @escaping () -> Void) -> some View {
         LabeledContent {
-            Button("移除", systemImage: "minus.circle", action: remove).labelStyle(.iconOnly).buttonStyle(.borderless).help("移除")
+            Button(action: remove) {
+                Label("移除", systemImage: "minus.circle").labelStyle(.iconOnly).frame(width: 24, height: 24).contentShape(.rect)
+            }
+            .buttonStyle(.borderless).help("移除")
         } label: {
             Text(Files.display(path)).lineLimit(1).truncationMode(.middle)
             if isMissing { Text("目录不存在") }

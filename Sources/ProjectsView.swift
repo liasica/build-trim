@@ -2,10 +2,12 @@ import SwiftUI
 
 struct ProjectsView: View {
     @Environment(Model.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var isStill
+    /// 为空时列出全部语言
+    let language: Language?
     @State private var selection: Set<String> = []
     @State private var order = [KeyPathComparator(\Artifact.size, order: .reverse)]
     @State private var query = ""
-    @State private var language: Language?
     @State private var deleting: [Artifact]?
 
     private var items: [Artifact] {
@@ -17,57 +19,67 @@ struct ProjectsView: View {
 
     var body: some View {
         let items = items
+        let chosen = items.filter { selection.contains($0.id) }
         Table(items, selection: $selection, sortOrder: $order) {
             TableColumn("项目", value: \.title) { item in
-                Text(item.title).lineLimit(1).truncationMode(.middle).help(item.path)
+                HStack(spacing: 12) {
+                    Emblem(language: item.language)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.title).lineLimit(1).truncationMode(.middle)
+                        Text(Files.name(item.path)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                .padding(.vertical, 5)
+                .help(item.path)
             }
-            .width(min: 140, ideal: 250)
-            TableColumn("目录", value: \.path) { Text(Files.name($0.path)).foregroundStyle(.secondary) }
-                .width(min: 70, ideal: 100)
-            TableColumn("语言", value: \.language.name) { Text($0.language.name).foregroundStyle(.secondary) }
-                .width(min: 70, ideal: 100)
+            .width(min: 180, ideal: 380)
             TableColumn("占用", value: \.size) { Text(isMeasured($0) ? $0.size.size : "—").monospacedDigit() }
-                .width(min: 64, ideal: 72)
+                .width(min: 72, ideal: 84)
                 .alignment(.trailing)
             TableColumn("最近活动", value: \.active) { Ago(date: $0.active).foregroundStyle(.secondary) }
-                .width(min: 64, ideal: 76)
+                .width(min: 72, ideal: 96)
             TableColumn("自动清理") { Text(plan($0)).foregroundStyle(.secondary) }
-                .width(min: 90, ideal: 130)
+                .width(min: 136, ideal: 150)
         }
+        .alternatingRowBackgrounds(.disabled)
+        .scrollContentBackground(.hidden)
+        .contentMargins(.bottom, 80, for: .scrollContent)
         .contextMenu(forSelectionType: String.self) { menu($0) } primaryAction: { model.reveal(Array($0)) }
         .overlay {
             if items.isEmpty, !model.isScanning {
-                ContentUnavailableView("没有匹配的目录", systemImage: "folder")
+                ContentUnavailableView(query.isEmpty ? "没有构建产物" : "没有匹配的目录", systemImage: "folder")
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                let chosen = items.filter { selection.contains($0.id) }
-                Text(chosen.isEmpty ? "\(items.count) 个目录，共 \(sum(items))" : "已选 \(chosen.count) 个，共 \(sum(chosen))")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("删除所选…") { deleting = chosen }.disabled(chosen.isEmpty || !model.canClean)
+        .overlay(alignment: .bottom) {
+            if !chosen.isEmpty {
+                bar(chosen).padding(.bottom, 20).transition(isStill ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .background(.bar)
         }
+        .animation(.spring(response: 0.36, dampingFraction: 0.8), value: chosen.isEmpty)
         .searchable(text: $query, prompt: "搜索路径")
-        .toolbar {
-            ToolbarItem {
-                Picker("语言", selection: $language) {
-                    Text("全部语言").tag(Language?.none)
-                    Divider()
-                    ForEach(model.shares) { Text($0.language.name).tag(Language?.some($0.language)) }
-                }
-            }
-        }
-        .navigationTitle("项目")
+        .navigationTitle(language?.name ?? "项目")
+        .navigationSubtitle("\(items.count) 个目录，\(sum(items))")
         .confirmationDialog(title, isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }) {
             Button("删除", role: .destructive) { model.clean(deleting?.map(\.path) ?? [], everything: true) }
         } message: {
             Text("Rust 与 Go 删除全部中间产物，其他语言删除整个目录。直接删除，不移到废纸篓。下次构建需要重新编译或下载依赖。")
         }
+    }
+
+    /// 选中目录后浮出的操作条
+    private func bar(_ chosen: [Artifact]) -> some View {
+        HStack(spacing: 4) {
+            Text("已选 \(chosen.count) 个，\(sum(chosen))")
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .animation(.smooth, value: chosen.count)
+                .padding(.leading, 20)
+                .padding(.trailing, 12)
+            BarButton(title: "在访达中显示", symbol: "folder") { model.reveal(chosen.map(\.path)) }
+            BarButton(title: "删除…", symbol: "trash") { deleting = chosen }.disabled(!model.canClean)
+        }
+        .padding(6)
+        .floating(in: .capsule)
     }
 
     private var title: String { "删除 \(deleting?.count ?? 0) 个目录的构建产物，共 \(sum(deleting ?? []))？" }
@@ -91,107 +103,43 @@ struct ProjectsView: View {
     private func menu(_ paths: Set<String>) -> some View {
         let items = model.artifacts.filter { paths.contains($0.path) }
         if !items.isEmpty {
-            Button("在访达中显示") { model.reveal(items.map(\.path)) }
-            Button("拷贝路径") {
+            Button("在访达中显示", systemImage: "folder") { model.reveal(items.map(\.path)) }
+            Button("拷贝路径", systemImage: "doc.on.doc") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(items.map(\.path).joined(separator: "\n"), forType: .string)
             }
             Divider()
             if items.allSatisfy({ model.options.isExcluded($0.path) }) {
-                Button("恢复清理") { model.include(items.map(\.path)) }
+                Button("恢复清理", systemImage: "arrow.uturn.backward") { model.include(items.map(\.path)) }
             } else {
-                Button("不清理") { model.exclude(items.map(\.path)) }
+                Button("不清理", systemImage: "nosign") { model.exclude(items.map(\.path)) }
             }
             if items.allSatisfy(\.language.isPartial) {
-                Button("按规则清理") { model.clean(items.map(\.path), everything: false) }.disabled(!model.canClean)
+                Button("按规则清理", systemImage: "drop") { model.clean(items.map(\.path), everything: false) }.disabled(!model.canClean)
             }
-            Button("删除…", role: .destructive) { deleting = items }.disabled(!model.canClean)
+            Button("删除…", systemImage: "trash", role: .destructive) { deleting = items }.disabled(!model.canClean)
         }
     }
 }
 
-extension Record.Result {
-    var title: String {
-        switch self {
-        case .cleaned: "已清理"
-        case .skipped: "未清理"
-        case .failed: "未完全清理"
-        }
-    }
-}
-
-struct LogView: View {
-    @Environment(Model.self) private var model
-    @State private var selection: Set<UUID> = []
-    @State private var order = [KeyPathComparator(\Record.date, order: .reverse)]
-    @State private var query = ""
-    @State private var isClearing = false
-
-    private var records: [Record] {
-        model.log.filter {
-            query.isEmpty || $0.path.localizedCaseInsensitiveContains(query) || $0.detail.localizedCaseInsensitiveContains(query)
-        }
-        .sorted(using: order)
-    }
+/// 玻璃操作条里的按钮，自身不再叠加玻璃
+private struct BarButton: View {
+    @Environment(\.isEnabled) private var isEnabled
+    let title: String
+    let symbol: String
+    let action: () -> Void
+    @State private var isHovered = false
 
     var body: some View {
-        let records = records
-        Table(records, selection: $selection, sortOrder: $order) {
-            TableColumn("时间", value: \.date) { record in
-                Text(record.date, format: .dateTime.month().day().hour().minute().second()).monospacedDigit().foregroundStyle(.secondary)
-            }
-            .width(min: 110, ideal: 124)
-            TableColumn("项目", value: \.title) { record in
-                Text(record.title).lineLimit(1).truncationMode(.middle).help(record.path)
-            }
-            .width(min: 120, ideal: 190)
-            TableColumn("语言", value: \.language.name) { Text($0.language.name).foregroundStyle(.secondary) }
-                .width(min: 60, ideal: 84)
-            TableColumn("方式") { Text($0.isManual ? "手动" : "自动").foregroundStyle(.secondary) }
-                .width(36)
-            TableColumn("释放", value: \.freed) { Text($0.freed > 0 ? $0.freed.size : "0").monospacedDigit() }
-                .width(min: 60, ideal: 68)
-                .alignment(.trailing)
-            TableColumn("内容", value: \.detail) { record in
-                HStack(spacing: 5) {
-                    if record.result != .cleaned {
-                        Image(systemName: record.result == .failed ? "exclamationmark.triangle" : "minus.circle")
-                            .foregroundStyle(record.result == .failed ? .orange : .secondary)
-                            .accessibilityLabel(record.result.title)
-                    }
-                    Text(record.detail).lineLimit(1)
-                }
-                .help("\(record.before.size) → \(record.after.size)\n\(record.detail)")
-            }
-            .width(min: 150, ideal: 240)
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(.primary.opacity(isHovered && isEnabled ? 0.1 : 0), in: .capsule)
+                .contentShape(.capsule)
         }
-        .contextMenu(forSelectionType: UUID.self) { ids in
-            let items = records.filter { ids.contains($0.id) }
-            if !items.isEmpty {
-                Button("拷贝") {
-                    let text = items.map {
-                        "\($0.date.formatted(date: .numeric, time: .standard)) \($0.path)，\($0.before.size) → \($0.after.size)，\($0.detail)"
-                    }
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(text.joined(separator: "\n"), forType: .string)
-                }
-                Button("在访达中显示") { model.reveal(items.map { Files.exists($0.path) ? $0.path : Files.parent($0.path) }) }
-            }
-        }
-        .overlay {
-            if records.isEmpty {
-                ContentUnavailableView(model.log.isEmpty ? "没有清理记录" : "没有匹配的记录", systemImage: "list.bullet.rectangle")
-            }
-        }
-        .searchable(text: $query, prompt: "搜索路径或内容")
-        .toolbar {
-            ToolbarItem {
-                Button("清空日志", systemImage: "trash") { isClearing = true }.help("清空日志").disabled(model.log.isEmpty)
-            }
-        }
-        .navigationTitle("清理日志")
-        .confirmationDialog("清空 \(model.log.count) 条清理日志？", isPresented: $isClearing) {
-            Button("清空", role: .destructive) { model.clearLog() }
-        }
+        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.4)
+        .onHover { isHovered = $0 }
     }
 }

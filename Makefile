@@ -3,29 +3,26 @@ APP := Build Trim.app
 DEST := $(HOME)/Applications
 PACKAGE := .build/$(APP)
 SIGN_IDENTITY ?= -
+ARTWORK := Resources/AppIcon.icon Resources/Assets.xcassets
 
 .PHONY: app install run clean
 
-app: .build/AppIcon.icns
+app: .build/assets/Assets.car
 	swift build -c release
 	mkdir -p "$(PACKAGE)/Contents/MacOS" "$(PACKAGE)/Contents/Resources"
 	cp Resources/Info.plist "$(PACKAGE)/Contents/"
-	cp .build/AppIcon.icns "$(PACKAGE)/Contents/Resources/"
-	cp "$$(swift build -c release --show-bin-path)/BuildTrim" "$(PACKAGE)/Contents/MacOS/"
+	cp .build/assets/Assets.car .build/assets/AppIcon.icns "$(PACKAGE)/Contents/Resources/"
+	xcrun vtool -set-build-version macos 15.0 "$$(xcrun --show-sdk-version)" -replace \
+		-output "$(PACKAGE)/Contents/MacOS/BuildTrim" "$$(swift build -c release --show-bin-path)/BuildTrim"
 	codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" "$(PACKAGE)"
 	codesign --verify --strict "$(PACKAGE)"
 
-.build/AppIcon.icns: Resources/AppIcon.svg Makefile
-	mkdir -p .build/AppIcon.iconset
-	rsvg-convert "$<" -o .build/AppIcon.iconset/icon_512x512@2x.png
-	set -e; cd .build/AppIcon.iconset; \
-	for size in 16 32 128 256 512; do \
-		sips -Z "$$size" icon_512x512@2x.png --out "icon_$${size}x$$size.png" >/dev/null; \
-		if (( size < 512 )); then \
-			sips -Z "$$((size * 2))" icon_512x512@2x.png --out "icon_$${size}x$$size@2x.png" >/dev/null; \
-		fi; \
-	done
-	iconutil -c icns .build/AppIcon.iconset -o "$@"
+.build/assets/Assets.car: $(shell find $(ARTWORK) -type f) Makefile
+	mkdir -p .build/assets
+	xcrun actool $(ARTWORK) --compile .build/assets --app-icon AppIcon --accent-color AccentColor \
+		--platform macosx --minimum-deployment-target 15.0 \
+		--output-partial-info-plist .build/assets/partial.plist --output-format human-readable-text >/dev/null
+	touch "$@"
 
 install: app
 	mkdir -p "$(DEST)"

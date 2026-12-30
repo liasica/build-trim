@@ -21,7 +21,7 @@ struct BuildTrimApp: App {
         Window("Build Trim", id: "main") {
             MainView().environment(model).background(WindowReader { delegate.prepare($0) })
         }
-        .defaultSize(width: 1040, height: 700)
+        .defaultSize(width: 1120, height: 760)
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandMenu("清理") {
@@ -31,6 +31,12 @@ struct BuildTrimApp: App {
                     .keyboardShortcut("r").disabled(!model.canClean)
                 Divider()
                 Toggle("自动清理", isOn: $model.options.automatic)
+                Divider()
+                Button("清空日志…") {
+                    model.page = .log
+                    model.isClearing = true
+                }
+                .disabled(model.log.isEmpty)
             }
         }
 
@@ -41,7 +47,7 @@ struct BuildTrimApp: App {
         MenuBarExtra(isInserted: $model.options.menuBar) {
             MenuContent().environment(model)
         } label: {
-            Image(nsImage: Emblem.menuBar).accessibilityLabel("Build Trim")
+            Image(nsImage: Glyph.menuBar).accessibilityLabel("Build Trim")
         }
     }
 }
@@ -138,7 +144,7 @@ struct WindowReader: NSViewRepresentable {
     func updateNSView(_ view: Reader, context: Context) {}
 }
 
-enum Emblem {
+enum Glyph {
     /// 三条横线，右端截短
     static let menuBar: NSImage = {
         let image = NSImage(size: NSSize(width: 18, height: 16), flipped: true) { _ in

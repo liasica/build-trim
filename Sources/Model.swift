@@ -2,28 +2,13 @@ import Observation
 import ServiceManagement
 import SwiftUI
 
-enum Page: String, CaseIterable, Identifiable {
+enum Page: Hashable {
     case overview, projects, log
-
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .overview: "概览"
-        case .projects: "项目"
-        case .log: "清理日志"
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .overview: "chart.bar.xaxis"
-        case .projects: "folder"
-        case .log: "list.bullet.rectangle"
-        }
-    }
+    case language(Language)
 }
 
 extension Int64 {
-    var size: String { formatted(.byteCount(style: .file, spellsOutZero: false)) }
+    var size: String { self == 0 ? "0 GB" : formatted(.byteCount(style: .file, spellsOutZero: false)) }
 }
 
 @MainActor @Observable
@@ -38,6 +23,8 @@ final class Model {
     private(set) var isCleaning = false
     private(set) var loginStatus = SMAppService.mainApp.status
     var loginError: String?
+    /// 正在确认清空日志
+    var isClearing = false
     var page: Page? = .overview
     var proposals: [Proposal]?
     var options: Options {
@@ -75,6 +62,7 @@ final class Model {
     }
     var isScanning: Bool { snapshot.phase == .starting || snapshot.phase == .scanning }
     var canClean: Bool { !isScanning && !isPreviewing && !isCleaning }
+    var isBusy: Bool { isScanning || isPreviewing || isCleaning || snapshot.working != nil }
 
     var status: String {
         if isPreviewing { return "正在计算可清理的内容" }
