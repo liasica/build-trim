@@ -16,6 +16,7 @@ struct MainView: View {
             }
         }
         .frame(minWidth: 860, minHeight: 540)
+        .containerBackground(for: .window) { Backdrop(haze: model.page ?? .overview == .overview ? 0 : 0.55) }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if model.isBusy {

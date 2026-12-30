@@ -145,14 +145,20 @@ struct WindowReader: NSViewRepresentable {
 }
 
 enum Glyph {
-    /// 三条横线，右端截短
+    /// 装着液体的容器，与应用图标一致
     static let menuBar: NSImage = {
-        let image = NSImage(size: NSSize(width: 18, height: 16), flipped: true) { _ in
-            for (index, width) in [15.0, 10.0, 6.0].enumerated() {
-                let y = 2.5 + Double(index) * 4.25
-                NSColor.black.setFill()
-                NSBezierPath(roundedRect: NSRect(x: 1.5, y: y, width: width, height: 2.5), xRadius: 1.25, yRadius: 1.25).fill()
-            }
+        let image = NSImage(size: NSSize(width: 18, height: 16), flipped: false) { _ in
+            NSColor.black.set()
+            let tank = NSBezierPath(roundedRect: NSRect(x: 2.25, y: 1.25, width: 13.5, height: 13.5), xRadius: 4.25, yRadius: 4.25)
+            tank.lineWidth = 1.5
+            tank.stroke()
+            NSBezierPath(roundedRect: NSRect(x: 4.25, y: 3.25, width: 9.5, height: 9.5), xRadius: 2.25, yRadius: 2.25).addClip()
+            let liquid = NSBezierPath()
+            liquid.move(to: NSPoint(x: 4.25, y: 3.25))
+            liquid.line(to: NSPoint(x: 4.25, y: 7.75))
+            liquid.curve(to: NSPoint(x: 13.75, y: 7.75), controlPoint1: NSPoint(x: 7.5, y: 4.75), controlPoint2: NSPoint(x: 10.5, y: 10.75))
+            liquid.line(to: NSPoint(x: 13.75, y: 3.25))
+            liquid.fill()
             return true
         }
         image.isTemplate = true

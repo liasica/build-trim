@@ -60,6 +60,7 @@ struct CleanView: View {
             .padding(20)
         }
         .frame(width: 620, height: proposals.isEmpty ? 280 : 560)
+        .presentationBackground { Backdrop(haze: 0.4) }
         .background(WindowReader { $0.preventsApplicationTerminationWhenModal = false })
         .onAppear {
             selected = Set(proposals.filter { model.options.enabled.contains($0.artifact.language) }.map(\.id))

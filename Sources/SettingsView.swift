@@ -8,6 +8,7 @@ struct SettingsView: View {
             Tab("目录", systemImage: "folder") { FolderSettings().frame(height: 440) }
         }
         .frame(width: 680)
+        .containerBackground(for: .window) { Backdrop(haze: 0.4) }
     }
 }
 
@@ -35,6 +36,7 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 }
 
@@ -174,6 +176,7 @@ private struct FolderSettings: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder], allowsMultipleSelection: true) { result in
             for url in (try? result.get()) ?? [] {
                 let path = Files.display(url.path)
